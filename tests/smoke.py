@@ -35,6 +35,32 @@ with sync_playwright() as pw:
     page.wait_for_timeout(1200)
     pixel=page.locator('canvas').evaluate('(c)=>Array.from(c.getContext("2d").getImageData(c.width/3,c.height/3,1,1).data)')
     assert any(pixel[:3]),pixel
+    # Drag/trim using actual pointer input, not state injection.
+    clip=page.get_by_role('button',name='Clip test.webm')
+    box=clip.bounding_box()
+    page.mouse.move(box['x']+box['width']/2,box['y']+12);page.mouse.down()
+    page.mouse.move(box['x']+box['width']/2+72,box['y']+12,steps=6);page.mouse.up()
+    assert float(clip.evaluate('(e)=>parseFloat(e.style.left)'))>60
+    page.get_by_role('button',name='Undo',exact=True).click()
+    clip=page.get_by_role('button',name='Clip test.webm')
+    box=clip.bounding_box()
+    page.mouse.move(box['x']+box['width']-3,box['y']+20);page.mouse.down()
+    page.mouse.move(box['x']+box['width']-30,box['y']+20,steps=6);page.mouse.up()
+    assert clip.bounding_box()['width'] < box['width']-15
+    page.get_by_role('button',name='Undo',exact=True).click()
+    clip=page.get_by_role('button',name='Clip test.webm')
+    box=clip.bounding_box()
+    page.mouse.move(box['x']+box['width']/2,box['y']+10);page.mouse.down()
+    page.mouse.move(box['x']+box['width']/2,box['y']+65,steps=6);page.mouse.up()
+    assert clip.bounding_box()['y']>box['y']+40
+    page.get_by_role('button',name='Undo',exact=True).click()
+    page.get_by_role('button',name='Clip test.webm').click()
+    box=page.locator('canvas').bounding_box()
+    page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2);page.mouse.down()
+    page.mouse.move(box['x']+box['width']/2+50,box['y']+box['height']/2,steps=5);page.mouse.up()
+    assert float(page.get_by_role('spinbutton',name='Position X').input_value())>2
+    page.get_by_role('button',name='Undo',exact=True).click()
+    page.get_by_role('button',name='Clip test.webm').click()
     page.get_by_role('button',name='Play',exact=True).click()
     page.wait_for_timeout(700)
     page.get_by_role('button',name='Pause',exact=True).click()
@@ -56,6 +82,17 @@ with sync_playwright() as pw:
     page.get_by_role('button',name='Clip Text').wait_for()
     assert page.get_by_role('button',name='Clip Text').count()==1
     page.get_by_role('button',name='Delete clip').click()
+    subtitle=OUT/'caption.srt'
+    subtitle.write_text('1\n00:00:00,100 --> 00:00:01,100\nمرحبًا\n',encoding='utf-8')
+    page.locator('input[accept=".srt"]').set_input_files(str(subtitle))
+    page.get_by_role('button',name='Clip مرحبًا').wait_for()
+    with page.expect_download() as downloaded_srt:
+        page.get_by_role('button',name='Export SRT').click()
+    downloaded_srt.value.save_as(str(OUT/'exported.srt'))
+    assert 'مرحبًا' in (OUT/'exported.srt').read_text(encoding='utf-8')
+    page.get_by_role('button',name='Clip مرحبًا').click()
+    page.get_by_role('button',name='Delete clip').click()
+
     page.get_by_role('button',name='Clip test.webm').click()
     page.screenshot(path=str(OUT/'editing.png'))
     page.get_by_role('button',name='Export',exact=True).click()

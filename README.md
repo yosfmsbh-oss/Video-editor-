@@ -47,7 +47,7 @@ python tests/smoke.py
 FRAMEFORGE_NATIVE=1 python tests/smoke.py
 ```
 
-The smoke test generates a synthetic video with a test tone, imports it, checks decoded pixels, plays and splits, tests undo/redo and brightness, exports a real WebM and checks its streams, reloads the project and switches to RTL. The native integration test also creates and enables a proxy and verifies H.264/AAC MOV output. The fixture is generated locally and no copyrighted music is used.
+The smoke test generates a synthetic video with a test tone, imports it, checks decoded pixels, plays and splits, drags and trims with pointer events, moves clips across tracks and inside the monitor, checks layer stacking and brightness, tests undo/redo and Arabic SRT exchange, exports a real WebM and checks its streams, reloads the project and switches to RTL. The native integration test also creates and enables a proxy and verifies H.264/AAC MOV output. The fixture is generated locally and no copyrighted music is used.
 
 ## Scope and limitations
 

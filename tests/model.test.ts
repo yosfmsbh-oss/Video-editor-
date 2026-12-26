@@ -16,3 +16,7 @@ describe('color LUT',()=>{
  it('trilinearly applies identity and inverse cubes',()=>{const identity=parseCube('LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1');const pixels=new Uint8ClampedArray([32,100,212,255]);applyLUT(pixels,identity,1);expect([...pixels]).toEqual([32,100,212,255]);const inverse={...identity,values:identity.values.map(v=>1-v)};applyLUT(pixels,inverse,1);expect([...pixels]).toEqual([223,155,43,255]);});
  it('rejects malformed or incomplete LUTs',()=>expect(()=>parseCube('LUT_3D_SIZE 2\n0 0 0')).toThrow());
 });
+describe('layer stacking',()=>{
+ it('places overlapping text above a source video so it is visible',()=>{const {p,c}=fixture();const text=makeClip('text','',2,3);const n=addClip(p,text);expect(n.tracks.findIndex(t=>t.id===n.clips.find(o=>o.id===text.id)!.trackId)).toBeLessThan(n.tracks.findIndex(t=>t.id===c.trackId));});
+ it('rejects drops onto occupied explicit tracks rather than silently moving elsewhere',()=>{const {p,c}=fixture();expect(()=>addClip(p,makeClip('video','',1,2,asset),c.trackId)).toThrow();});
+});
