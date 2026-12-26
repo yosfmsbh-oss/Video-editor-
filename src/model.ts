@@ -1,7 +1,7 @@
 import type {LUT} from './lut';
 export type Kind = 'video'|'audio'|'image'|'text';
 export type TrackKind = 'visual'|'audio';
-export type Asset = {id:string;name:string;kind:Exclude<Kind,'text'>;duration:number;width:number;height:number;mime:string;thumb?:string;wave?:number[];proxy?:boolean};
+export type Asset = {id:string;name:string;kind:Exclude<Kind,'text'>;duration:number;width:number;height:number;mime:string;thumb?:string;wave?:number[];proxy?:boolean;alpha?:boolean};
 export type Transform = {x:number;y:number;scale:number;rotation:number;opacity:number};
 export type Keyframe = Transform & {time:number};
 export type Clip = Transform & {
