@@ -16,6 +16,26 @@ npm start
 
 Open **http://127.0.0.1:4173**. The server binds to loopback only. If FFmpeg is installed, MOV, WAV, MP4 fallback, WebM remux and low-resolution proxy generation become available. Source files are stored in the browser's IndexedDB. Native conversions send data only to the loopback companion and temporary files are deleted. For browser-only development: `npm run dev`. Run `npm run preview` to preview a static build. Static hosting does not support the native conversion endpoints.
 
+## Android APK / تطبيق أندرويد
+
+The standalone Android edition uses the same non-destructive editor and stores its media/projects locally. Android 10 (API 29) or later and an up-to-date Android System WebView are required. No web server or internet connection is necessary. A touch layout keeps the preview and timeline above the media/properties tabs. Use the system picker to import local videos, images, audio, SRT and project files; microphone recording requests Android permission. Exported media and project files are saved in **Downloads/Frameforge** using MediaStore without broad storage permission.
+
+The Android edition does **not** bundle FFmpeg or Python AI models. AI features requiring those models, MOV/WAV native conversion and FFmpeg proxy generation are unavailable. Local web editing, effects, timeline, audio analysis, SRT and project exchange are included. MP4/WebM/audio export and 4K resolution depend on the phone and WebView codecs; lower resolutions and compatibility export are recommended for slower devices. The app is sideloaded, not published on Google Play.
+
+Build from source on Linux/macOS (Bash, Node.js 22+, JDK 17+, Android SDK platform 35/build-tools 35.0.0, zip and keytool):
+
+```bash
+npm ci
+export ANDROID_SDK_ROOT=/path/to/android/sdk
+npm run android
+```
+
+The resulting `android/build/Frameforge-Studio-Android.apk` is signed by a locally generated **development** key (ignored by Git). Keep a signing key securely to install updates without uninstalling. To use your own signing key, set `FRAMEFORGE_ANDROID_KEYSTORE`, `FRAMEFORGE_ANDROID_STOREPASS`, `FRAMEFORGE_ANDROID_KEYPASS` and optionally `FRAMEFORGE_ANDROID_ALIAS`. For production distribution use a proper release key and test on target devices. The downloadable development APK was built and signature-verified; the mobile browser test simulates the native download bridge and validates a 720p VP9/Opus export. It is not a physical-device or emulator test.
+
+```bash
+python tests/android_smoke.py
+```
+
 ## Local AI / الذكاء الاصطناعي المحلي
 
 Install Python **3.11 or 3.12** and FFmpeg/ffprobe. Create an isolated virtual environment and activate it (Windows: `.venv\Scripts\activate`, macOS/Linux: `source .venv/bin/activate`).
