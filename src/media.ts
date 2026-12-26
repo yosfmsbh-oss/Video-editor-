@@ -1,3 +1,4 @@
+import {analyzeAudio} from './analysisClient';
 import {Asset,uid} from './model';
 import {putBlob} from './storage';
 export function once(target:EventTarget,event:string,timeout=20000):Promise<void>{return new Promise((resolve,reject)=>{const done=()=>{clearTimeout(timer);target.removeEventListener(event,ok);target.removeEventListener('error',bad);};const ok=()=>{done();resolve();};const bad=()=>{done();reject(Error('Could not decode media.'));};const timer=setTimeout(()=>{done();reject(Error('Media load timed out.'));},timeout);target.addEventListener(event,ok,{once:true});target.addEventListener('error',bad,{once:true});});}
@@ -8,7 +9,7 @@ export async function inspectMedia(file:File):Promise<Asset>{
  if(kind==='image'){const img=new Image();img.src=url;await img.decode();a.width=img.naturalWidth;a.height=img.naturalHeight;a.thumb=thumbnail(img,a.width,a.height);}
  else{el=document.createElement(kind);el.preload='auto';el.src=url;await once(el,'loadedmetadata');a.duration=el.duration;if(!Number.isFinite(a.duration)){try{if(kind==='audio'){a.duration=(await decodeAudio(file)).duration;}else{const seek=once(el,'seeked',5000);el.currentTime=1e10;await seek;a.duration=el.duration;el.currentTime=0;}}catch{/* report unsupported duration */}}if(!Number.isFinite(a.duration)||a.duration<=0)throw Error('Unsupported or live media duration.');
  if(el instanceof HTMLVideoElement){a.width=el.videoWidth;a.height=el.videoHeight;const loaded=el.readyState>=2?Promise.resolve():once(el,'loadeddata');await loaded;a.thumb=thumbnail(el,a.width,a.height);}
- if(file.size<80*1024*1024){try{const audio=await decodeAudio(file);a.wave=waveform(audio,160);}catch{/* Some video containers cannot be decoded by Web Audio. */}}
+ if(file.size<80*1024*1024){try{const audio=await decodeAudio(file);a.wave=await analyzeAudio(audio,'waveform',160);}catch{/* Some video containers cannot be decoded by Web Audio. */}}
  }
  await putBlob(a.id,file);return a;
  }finally{if(el){el.pause();el.removeAttribute('src');el.load();}URL.revokeObjectURL(url);}

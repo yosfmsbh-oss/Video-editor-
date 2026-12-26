@@ -20,3 +20,7 @@ describe('layer stacking',()=>{
  it('places overlapping text above a source video so it is visible',()=>{const {p,c}=fixture();const text=makeClip('text','',2,3);const n=addClip(p,text);expect(n.tracks.findIndex(t=>t.id===n.clips.find(o=>o.id===text.id)!.trackId)).toBeLessThan(n.tracks.findIndex(t=>t.id===c.trackId));});
  it('rejects drops onto occupied explicit tracks rather than silently moving elsewhere',()=>{const {p,c}=fixture();expect(()=>addClip(p,makeClip('video','',1,2,asset),c.trackId)).toThrow();});
 });
+import {overlapTransition} from '../src/model';
+describe('real overlap transitions',()=>{
+ it('creates an upper incoming track, audio crossfade and ripple without altering original media',()=>{const {p,c}=fixture();const b=makeClip('video',c.trackId,10,5,asset),later=makeClip('video',c.trackId,15,2,asset);const n=addClip(addClip(p,b,c.trackId),later,c.trackId);const r=overlapTransition(n,c.id,1,'fade');const outgoing=r.clips.find(o=>o.id===c.id)!,incoming=r.clips.find(o=>o.id===b.id)!;expect(outgoing.audioFadeOut).toBe(1);expect(incoming).toMatchObject({start:9,fadeIn:1,audioFadeIn:1,duration:5});expect(r.tracks.findIndex(t=>t.id===incoming.trackId)).toBeLessThan(r.tracks.findIndex(t=>t.id===c.trackId));expect(r.clips.find(o=>o.id===later.id)?.start).toBe(14);expect(p.clips[0].duration).toBe(10);});
+});

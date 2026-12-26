@@ -1,11 +1,13 @@
+import {GPUProcessor,effectsNeedGPU} from './gpu';
 import {applyLUT} from './lut';
 import {Clip,Project,clamp,duration,end,envelope,sourceTime,rateAt,transformAt} from './model';
 import {mediaURL} from './storage';
 import {once} from './media';
+export type FrameSource=HTMLMediaElement|HTMLImageElement|ImageBitmap|HTMLCanvasElement|OffscreenCanvas;
 type Entry={id:string;el:HTMLMediaElement|HTMLImageElement;gain?:GainNode;highpass?:BiquadFilterNode;source?:MediaElementAudioSourceNode;target?:number};
 export class Renderer {
- private entries=new Map<string,Entry>();private ctx:CanvasRenderingContext2D;private audio?:AudioContext;private destination?:MediaStreamAudioDestinationNode;private temp=document.createElement('canvas');private disposed=false;private pending=new Map<string,Promise<void>>();
- constructor(public canvas:HTMLCanvasElement,private exporting=false,private onError:(m:string)=>void=()=>{}){this.ctx=canvas.getContext('2d',{alpha:false})!;}
+ private entries=new Map<string,Entry>();private ctx:CanvasRenderingContext2D;private audio?:AudioContext;private destination?:MediaStreamAudioDestinationNode;private temp=document.createElement('canvas');private disposed=false;private gpu?:GPUProcessor;private gpuFailed=false;private pending=new Map<string,Promise<void>>();
+ constructor(public canvas:HTMLCanvasElement,private exporting=false,private onError:(m:string)=>void=()=>{}){this.ctx=canvas.getContext('2d',{alpha:false})!;this.canvas.dataset.pipeline='canvas2d';}
  async enableAudio(){if(!this.audio){this.audio=new AudioContext();if(this.exporting)this.destination=this.audio.createMediaStreamDestination();for(const e of this.entries.values())this.connect(e);}await this.audio.resume();}
  get audioStream(){return this.destination?.stream;}
  private connect(e:Entry){if(!this.audio||!(e.el instanceof HTMLMediaElement)||e.gain)return;e.source=this.audio.createMediaElementSource(e.el);e.gain=this.audio.createGain();e.gain.gain.value=0;e.highpass=this.audio.createBiquadFilter();e.highpass.type='highpass';e.highpass.frequency.value=0;e.source.connect(e.highpass);e.highpass.connect(e.gain);e.gain.connect(this.destination??this.audio.destination);e.el.muted=false;}
@@ -26,13 +28,14 @@ export class Renderer {
  for(const {c,track} of active){const local=clamp(t-c.start,0,c.duration);let e=this.entries.get(c.id);if(c.kind!=='text'&&!e){if(!this.pending.has(c.id))void this.load(c,!!p.assets.find(a=>a.id===c.assetId)?.proxy).catch(err=>this.onError(err.message));continue;}
  if(e?.el instanceof HTMLMediaElement){
  const el=e.el,target=clamp(sourceTime(c,local),0,Math.max(0,el.duration-.002));const rate=rateAt(c,local);
- if(playing&&!c.freeze){if(Math.abs(el.currentTime-target)>.18&&!el.seeking)el.currentTime=target;el.playbackRate=clamp(rate,.0625,16);if(el.paused)void el.play().catch(err=>this.onError('Playback: '+err.message));}
+ if(playing&&!c.freeze){if(Math.abs(el.currentTime-target)>.18&&!el.seeking)el.currentTime=target;el.playbackRate=clamp(rate,.0625,16);el.preservesPitch=false;if(el.paused)void el.play().catch(err=>this.onError('Playback: '+err.message));}
  else{el.pause();if(!el.seeking&&Math.abs(el.currentTime-target)>.008)el.currentTime=target;}
  if(e.highpass)e.highpass.frequency.value=c.highpass??0;if(e.gain)e.gain.gain.value=playing&&!c.freeze&&!c.muted&&!track.muted?clamp(c.volume*envelope(local,c.duration,c.audioFadeIn,c.audioFadeOut),0,2):0;
  }
  if(c.kind!=='audio')this.draw(c,e?.el,local,w,h);
  }}
- private draw(c:Clip,el:Entry['el']|undefined,t:number,w:number,h:number){const ctx=this.ctx,v=transformAt(c,t),fade=envelope(t,c.duration,c.fadeIn,c.fadeOut);ctx.save();ctx.globalAlpha=clamp(v.opacity*(c.transition==='fade'?fade:1),0,1);ctx.globalCompositeOperation=c.blend;const shake=c.shake*Math.sin(t*53);const slide=c.transition==='slide'?(1-fade)*w:0;ctx.translate(w/2+v.x*w/100+shake*w/1920+slide,h/2+v.y*h/100);ctx.rotate(v.rotation*Math.PI/180);const zoom=c.transition==='zoom'?.75+.25*fade:1;ctx.scale(v.scale*zoom*(c.flipX?-1:1),v.scale*zoom*(c.flipY?-1:1));
+ renderFrames(p:Project,t:number,sources:ReadonlyMap<string,FrameSource>){const ctx=this.ctx,w=this.canvas.width,h=this.canvas.height;ctx.setTransform(1,0,0,1,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.filter='none';ctx.fillStyle='#000';ctx.fillRect(0,0,w,h);for(const track of p.tracks.slice().reverse()){if(track.hidden)continue;for(const c of p.clips){if(c.trackId===track.id&&c.kind!=='audio'&&c.start<=t+1e-6&&t<end(c)-1e-6)this.draw(c,sources.get(c.id),clamp(t-c.start,0,c.duration),w,h);}}}
+ private draw(c:Clip,el:FrameSource|undefined,t:number,w:number,h:number){const ctx=this.ctx,v=transformAt(c,t),fade=envelope(t,c.duration,c.fadeIn,c.fadeOut);ctx.save();ctx.globalAlpha=clamp(v.opacity*(c.transition==='fade'?fade:1),0,1);ctx.globalCompositeOperation=c.blend;const shake=c.shake*Math.sin(t*53);const slide=c.transition==='slide'?(1-fade)*w:0;ctx.translate(w/2+v.x*w/100+shake*w/1920+slide,h/2+v.y*h/100);ctx.rotate(v.rotation*Math.PI/180);const zoom=c.transition==='zoom'?.75+.25*fade:1;ctx.scale(v.scale*zoom*(c.flipX?-1:1),v.scale*zoom*(c.flipY?-1:1));
  const scale=h/1080;
  ctx.filter=`brightness(${c.brightness}%) contrast(${c.contrast}%) saturate(${c.saturation}%) blur(${c.blur*scale}px) ${c.temperature?'sepia('+Math.abs(c.temperature)*.4+'%) hue-rotate('+ (c.temperature<0?175:345)+'deg)':''}`;
  if(c.kind==='text'){
@@ -40,14 +43,15 @@ export class Renderer {
  if(c.background!=='transparent'){ctx.fillStyle=c.background;const bx=c.align==='left'?x:c.align==='right'?x-mw:x-mw/2;ctx.fillRect(bx-size*.22,y-lineH/2,mw+size*.44,lines.length*lineH);}
  if(c.shadow){ctx.shadowColor='#000a';ctx.shadowBlur=8*scale;ctx.shadowOffsetY=3*scale;}ctx.fillStyle=c.color;ctx.strokeStyle='#000';ctx.lineWidth=3*scale;lines.forEach((l,i)=>{if(c.outline)ctx.strokeText(l,x,y+i*lineH,w*.9);ctx.fillText(l,x,y+i*lineH,w*.9);});
  }else if(el){
- const sw=el instanceof HTMLVideoElement?el.videoWidth:el instanceof HTMLImageElement?el.naturalWidth:0,sh=el instanceof HTMLVideoElement?el.videoHeight:el instanceof HTMLImageElement?el.naturalHeight:0;
+ const sw=el instanceof HTMLVideoElement?el.videoWidth:el instanceof HTMLImageElement?el.naturalWidth:'width' in el?el.width:0,sh=el instanceof HTMLVideoElement?el.videoHeight:el instanceof HTMLImageElement?el.naturalHeight:'height' in el?el.height:0;
  if(sw&&sh&&(!(el instanceof HTMLMediaElement)||el.readyState>=2)){const factor=Math.min(w/sw,h/sh),dw=sw*factor,dh=sh*factor;const crop=clamp(c.crop,0,45)/100;const cw=sw*(1-crop*2),ch=sh*(1-crop*2);
  if(c.mask!=='none'){ctx.beginPath();if(c.mask==='circle')ctx.ellipse(0,0,dw*.48,dh*.48,0,0,Math.PI*2);else ctx.rect(-dw*.4,-dh*.4,dw*.8,dh*.8);ctx.clip();}
+ if(effectsNeedGPU(c)&&!this.gpuFailed){try{this.gpu??=new GPUProcessor();const result=this.gpu.process(el as TexImageSource,dw,dh,c,t,crop);this.canvas.dataset.pipeline='webgl2';ctx.filter='none';ctx.drawImage(result,-dw/2,-dh/2,dw,dh);ctx.restore();return;}catch{this.gpu?.dispose();this.gpu=undefined;this.gpuFailed=true;this.canvas.dataset.pipeline='canvas2d';}}
  if(c.chroma||c.noise||c.lut){const tw=Math.max(1,Math.round(dw)),th=Math.max(1,Math.round(dh));if(this.temp.width!==tw||this.temp.height!==th){this.temp.width=tw;this.temp.height=th;}const tc=this.temp.getContext('2d',{willReadFrequently:true})!;tc.clearRect(0,0,tw,th);tc.drawImage(el as CanvasImageSource,sw*crop,sh*crop,cw,ch,0,0,tw,th);const pix=tc.getImageData(0,0,tw,th),d=pix.data;const color=parseInt(c.chromaColor.slice(1),16),r=color>>16,g=color>>8&255,b=color&255;for(let i=0;i<d.length;i+=4){if(c.chroma){const dist=Math.hypot(d[i]-r,d[i+1]-g,d[i+2]-b);d[i+3]=255*clamp((dist-c.chromaTolerance)/35,0,1);}if(c.noise){const n=(Math.random()-.5)*c.noise;d[i]+=n;d[i+1]+=n;d[i+2]+=n;}}if(c.lut)applyLUT(d,c.lut,c.lutStrength??1);tc.putImageData(pix,0,0);ctx.drawImage(this.temp,-dw/2,-dh/2,dw,dh);}
  else ctx.drawImage(el as CanvasImageSource,sw*crop,sh*crop,cw,ch,-dw/2,-dh/2,dw,dh);
  }
  }ctx.restore();}
- dispose(){this.disposed=true;this.pause();for(const e of this.entries.values()){if(e.el instanceof HTMLMediaElement){e.el.removeAttribute('src');e.el.load();}e.source?.disconnect();e.highpass?.disconnect();e.gain?.disconnect();}this.entries.clear();void this.audio?.close();}
+ dispose(){this.disposed=true;this.gpu?.dispose();this.pause();for(const e of this.entries.values()){if(e.el instanceof HTMLMediaElement){e.el.removeAttribute('src');e.el.load();}e.source?.disconnect();e.highpass?.disconnect();e.gain?.disconnect();}this.entries.clear();void this.audio?.close();}
 }
 export type ExportSettings={height:number;fps:number;bitrate:number;format:'webm'|'mp4'|'audio'};
 export function supportedFormat(format:ExportSettings['format']){if(!globalThis.MediaRecorder)return '';const types=format==='mp4'?['video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4']:format==='audio'?['audio/webm;codecs=opus','audio/mp4','audio/webm']:['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];return types.find(t=>MediaRecorder.isTypeSupported(t))??'';}

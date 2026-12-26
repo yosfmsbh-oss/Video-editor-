@@ -2,14 +2,14 @@ import {Clip,Project,Asset,Keyframe,sourceDelta,clamp,frame,sourceFits,replaceCl
 import {getBlob} from './storage';
 import {inspectMedia} from './media';
 export type AITask='transcribe'|'tts'|'background'|'person'|'object'|'enhance'|'suggest'|'denoise';
-export type AICaps=Partial<Record<Exclude<AITask,'tts'>|'ttsEn'|'ttsAr',boolean>>;
+export type AICaps=Partial<Record<Exclude<AITask,'tts'>|'ttsEn'|'ttsAr'|'transcribeTiny'|'transcribeSmall'|'translate',boolean>>;
 export type AIProgress={value:number;message:string};
 export type TrackPoint={time:number;x:number;y:number;w:number;h:number};
 export type Transcript={segments:{start:number;end:number;text:string}[];language:string};
 export type Suggestions={cuts:number[];highlights:{start:number;end:number;score:number}[]};
 export async function aiCapabilities():Promise<AICaps>{if(!['localhost','127.0.0.1'].includes(location.hostname))return {};try{const r=await fetch('./api/capabilities');return r.ok?(await r.json()).ai??{}:{};}catch{return {};}}
-export async function aiRun(task:AITask,blob:Blob,opts:{start?:number;length?:number;fps?:number;language?:'auto'|'ar'|'en';image?:boolean;roi?:number[]},signal:AbortSignal,onProgress:(p:AIProgress)=>void):Promise<Blob>{
- const job=uid(),q=new URLSearchParams({task,job,start:String(opts.start??0),length:String(opts.length??1),fps:String(opts.fps??30),language:opts.language??'auto',image:opts.image?'1':'0',roi:(opts.roi??[.25,.25,.5,.5]).join(',')});
+export async function aiRun(task:AITask,blob:Blob,opts:{start?:number;length?:number;fps?:number;language?:'auto'|'ar'|'en';translate?:boolean;quality?:'tiny'|'small';image?:boolean;roi?:number[]},signal:AbortSignal,onProgress:(p:AIProgress)=>void):Promise<Blob>{
+ const job=uid(),q=new URLSearchParams({task,job,start:String(opts.start??0),length:String(opts.length??1),fps:String(opts.fps??30),language:opts.language??'auto',translate:opts.translate?'1':'0',quality:opts.quality??'tiny',image:opts.image?'1':'0',roi:(opts.roi??[.25,.25,.5,.5]).join(',')});
  let done=false;const tick=async()=>{if(done)return;try{const r=await fetch('./api/progress?job='+job,{signal});if(r.ok&&!done)onProgress(await r.json());}catch{}};
  const id=setInterval(()=>void tick(),350);onProgress({value:.01,message:'Preparing media'});
  try{const r=await fetch('./api/process?'+q,{method:'POST',body:blob,signal,headers:{'Content-Type':'application/octet-stream'}});if(!r.ok)throw Error(await r.text());const result=await r.blob();onProgress({value:1,message:'Complete'});return result;}finally{done=true;clearInterval(id);}

@@ -1,6 +1,6 @@
 {
   "name": "frameforge-editor",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -8,20 +8,77 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run",
-    "start": "node server.mjs"
+    "start": "node server.mjs",
+    "desktop": "npm run build && electron .",
+    "package:desktop": "npm run build && electron-builder --dir",
+    "dist:desktop": "npm run build && electron-builder"
   },
   "dependencies": {
+    "lucide-react": "^0.468.0",
+    "mediabunny": "^1.66.8",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "zustand": "^5.0.0",
-    "lucide-react": "^0.468.0"
+    "zustand": "^5.0.0"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.4.0",
-    "vite": "^6.3.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "typescript": "^5.8.0",
+    "vite": "^6.3.0",
     "vitest": "^3.1.0"
+  },
+  "description": "Frameforge local-first video editing and AI studio",
+  "main": "desktop/main.cjs",
+  "build": {
+    "appId": "org.frameforge.editor",
+    "productName": "Frameforge Studio",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "desktop/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "dist",
+        "to": "runtime/dist"
+      },
+      {
+        "from": "server.mjs",
+        "to": "runtime/server.mjs"
+      },
+      {
+        "from": "ai",
+        "to": "runtime/ai",
+        "filter": [
+          "**/*.py"
+        ]
+      },
+      {
+        "from": "requirements-ai.txt",
+        "to": "runtime/requirements-ai.txt"
+      }
+    ],
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "AudioVideo"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.video"
+    }
   }
 }

@@ -1,0 +1,1 @@
+export function offlineAvailable(){return typeof VideoEncoder!=='undefined'&&typeof VideoDecoder!=='undefined'&&typeof AudioEncoder!=='undefined'&&typeof AudioDecoder!=='undefined'&&typeof OfflineAudioContext!=='undefined';}

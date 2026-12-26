@@ -98,3 +98,20 @@ export function parseSRT(s:string){
  return s.trim().replace(/\r/g,'').split(/\n\s*\n/).flatMap(block=>{const lines=block.split('\n');const i=lines.findIndex(l=>l.includes('-->'));if(i<0)return [];const [a,b]=lines[i].split('-->');const start=parse(a),finish=parse(b.split(' ')[0]||b.trim().split(' ')[0]);const text=lines.slice(i+1).join('\n');return Number.isFinite(start)&&Number.isFinite(finish)&&finish>start&&start>=0&&text?[{start,duration:finish-start,text}]:[];});
 }
 export function formatSRT(clips:Clip[]){const fmt=(n:number)=>{const x=Math.round(n*1000);return [Math.floor(x/3600000),Math.floor(x/60000)%60,Math.floor(x/1000)%60].map(v=>String(v).padStart(2,'0')).join(':')+','+String(x%1000).padStart(3,'0');};return clips.filter(c=>c.kind==='text').sort((a,b)=>a.start-b.start).map((c,i)=>`${i+1}\n${fmt(c.start)} --> ${fmt(end(c))}\n${c.text}`).join('\n\n');}
+/** Overlap two adjacent clips non-destructively; ripple following clips on the same track only.
+ * A dedicated incoming lane above the original preserves the draw order of other tracks.
+ */
+export function overlapTransition(p:Project,id:string,seconds:number,style:'fade'|'slide'|'zoom'='fade'):Project{
+ const a=p.clips.find(c=>c.id===id);if(!a)throw Error('Select the outgoing clip.');
+ const track=p.tracks.find(t=>t.id===a.trackId);if(!track||track.locked)throw Error('Unlock the track first.');
+ const b=p.clips.find(c=>c.id!==id&&c.trackId===a.trackId&&Math.abs(c.start-end(a))<.5/p.fps);
+ if(!b)throw Error('A transition requires a directly adjacent next clip on the same track.');
+ const d=frame(Math.min(seconds,a.duration/2,b.duration/2),p.fps);
+ if(!Number.isFinite(d)||d<1/p.fps)throw Error('The clips are too short for this transition.');
+ const incomingTrack=makeTrack(track.kind,p.tracks.filter(t=>t.kind===track.kind).length+1);incomingTrack.name='Transition';
+ const index=p.tracks.findIndex(t=>t.id===track.id),tracks=[...p.tracks.slice(0,index),incomingTrack,...p.tracks.slice(index)];
+ const out={...a,audioFadeOut:d};
+ const incoming={...b,trackId:incomingTrack.id,start:end(a)-d,transition:style,fadeIn:track.kind==='visual'?d:b.fadeIn,audioFadeIn:d};
+ const clips=p.clips.map(c=>c.id===a.id?out:c.id===b.id?incoming:c.trackId===track.id&&c.start>=end(b)-1e-5?{...c,start:c.start-d}:c);
+ return {...p,tracks,clips};
+}

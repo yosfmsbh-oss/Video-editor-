@@ -94,8 +94,21 @@ with sync_playwright() as pw:
     page.get_by_role('button',name='Delete clip').click()
 
     page.get_by_role('button',name='Clip test.webm').click()
+    # Create and apply a true overlapping crossfade, then undo it.
+    page.get_by_role('button',name='Clip test.webm').click()
+    page.get_by_role('button',name='Duplicate',exact=True).click()
+    page.get_by_role('button',name='Clip test.webm').first.click()
+    page.get_by_role('button',name='Effects',exact=True).click()
+    tracks_before=page.locator('.track-row').count()
+    page.get_by_role('button',name='Apply overlap transition',exact=True).click()
+    assert page.locator('.track-row').count()==tracks_before+1
+    assert page.get_by_role('button',name='Clip test.webm').count()==2
+    page.get_by_role('button',name='Undo',exact=True).click()
+    page.get_by_role('button',name='Undo',exact=True).click()
+    page.get_by_role('button',name='Clip test.webm').click()
     page.screenshot(path=str(OUT/'editing.png'))
     page.get_by_role('button',name='Export',exact=True).click()
+    page.get_by_role('combobox',name='Render engine').select_option('realtime')
     page.get_by_role('combobox',name='Export resolution').select_option('720')
     with page.expect_download(timeout=40000) as dl:
         page.get_by_role('button',name='Export video',exact=True).click()
@@ -104,6 +117,7 @@ with sync_playwright() as pw:
     page.wait_for_timeout(500)
     if native:
         page.get_by_role('button',name='Export',exact=True).click()
+        page.get_by_role('combobox',name='Render engine').select_option('offline')
         page.get_by_role('combobox',name='Export format').select_option('mov')
         page.get_by_role('combobox',name='Export resolution').select_option('720')
         with page.expect_download(timeout=40000) as dl:
@@ -111,6 +125,20 @@ with sync_playwright() as pw:
         dl.value.save_as(str(OUT/'rendered.mov'))
         assert (OUT/'rendered.mov').stat().st_size>10000
     page.reload()
+    page.get_by_role('button',name='Clip test.webm').wait_for()
+    page.get_by_role('button',name='Clip test.webm').click()
+    page.get_by_role('button',name='Effects',exact=True).click()
+    assert page.get_by_role('spinbutton',name='Brightness').input_value()=='65'
+    # Self-contained project archive round trip with media and inspector settings.
+    page.get_by_role('button',name='Projects',exact=True).click()
+    with page.expect_download(timeout=40000) as archive:
+        page.get_by_role('button',name='Save file',exact=True).click()
+    project_file=OUT/'roundtrip.frameforge.json';archive.value.save_as(str(project_file))
+    page.get_by_role('button',name='New project',exact=True).click()
+    page.get_by_role('dialog',name='Projects').wait_for(state='hidden')
+    assert page.get_by_role('button',name='Clip test.webm').count()==0
+    page.get_by_role('button',name='Projects',exact=True).click()
+    page.locator('input[accept=".json"]').set_input_files(str(project_file))
     page.get_by_role('button',name='Clip test.webm').wait_for()
     page.get_by_role('button',name='Clip test.webm').click()
     page.get_by_role('button',name='Effects',exact=True).click()

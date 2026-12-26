@@ -11,7 +11,9 @@ def exists(path, size=1): return path.is_file() and path.stat().st_size>=size
 def capabilities():
     cv=module('cv2') and module('numpy'); mp=cv and module('mediapipe')
     def voice(name):return module('piper') and exists(MODELS/'piper'/(name+'.onnx'),30000000) and exists(MODELS/'piper'/(name+'.onnx.json'),1000)
-    return dict(transcribe=module('faster_whisper') and exists(MODELS/'whisper-tiny'/'model.bin',50000000) and all(exists(MODELS/'whisper-tiny'/n) for n in ('tokenizer.json','config.json','vocabulary.txt')),ttsEn=voice('en_US-lessac-low'),ttsAr=voice('ar_JO-kareem-low'),background=mp,person=mp,object=cv,enhance=cv and exists(MODELS/'FSRCNN_x2.pb',1000),suggest=cv,denoise=True)
+    def whisper_model(name,size):return module('faster_whisper') and exists(MODELS/name/'model.bin',size) and all(exists(MODELS/name/n) for n in ('tokenizer.json','config.json','vocabulary.txt'))
+    tiny=whisper_model('whisper-tiny',50000000);small=whisper_model('whisper-small',400000000)
+    return dict(transcribe=tiny or small,transcribeTiny=tiny,transcribeSmall=small,translate=small,ttsEn=voice('en_US-lessac-low'),ttsAr=voice('ar_JO-kareem-low'),background=mp,person=mp,object=cv,enhance=cv and exists(MODELS/'FSRCNN_x2.pb',1000),suggest=cv,denoise=True)
 def progress(value,message):
     print('PROGRESS '+json.dumps({'value':max(0,min(1,float(value))),'message':message},ensure_ascii=False),file=sys.stderr,flush=True)
 def run(args):
@@ -36,12 +38,13 @@ def transcribe(a):
     tmp=pathlib.Path(a.output).with_name(pathlib.Path(a.output).stem+'.decoded.wav')
     progress(.08,'Decoding audio');decode_audio(a,tmp)
     progress(.15,'Loading multilingual Whisper model')
-    model=WhisperModel(str(MODELS/'whisper-tiny'),device='cpu',compute_type='int8',cpu_threads=2,num_workers=1,local_files_only=True)
+    quality='small' if a.translate else a.quality
+    model=WhisperModel(str(MODELS/('whisper-'+quality)),device='cpu',compute_type='int8',cpu_threads=2,num_workers=1,local_files_only=True)
     # Decode explicitly with FFmpeg + the standard wave reader; avoids PyAV API/version issues.
     import numpy as np
     with wave.open(str(tmp),'rb') as wav:
         samples=np.frombuffer(wav.readframes(wav.getnframes()),dtype='<i2').astype(np.float32)/32768.0
-    segments,info=model.transcribe(samples,language=None if a.language=='auto' else a.language,beam_size=3,temperature=0,condition_on_previous_text=False)
+    segments,info=model.transcribe(samples,language=None if a.language=='auto' else a.language,beam_size=3,temperature=0,condition_on_previous_text=False,task='translate' if a.translate else 'transcribe')
     results=[]
     for s in segments:
         text=s.text.strip()
@@ -201,7 +204,7 @@ def main():
     p.add_argument('task',choices=['capabilities','transcribe','tts','background','person','object','enhance','suggest','denoise'])
     p.add_argument('--input',type=pathlib.Path);p.add_argument('--output',type=pathlib.Path)
     p.add_argument('--start',type=float,default=0);p.add_argument('--length',type=float,default=1);p.add_argument('--fps',type=int,default=30)
-    p.add_argument('--language',choices=['auto','en','ar'],default='auto');p.add_argument('--image',action='store_true');p.add_argument('--roi',nargs=4,type=float,default=[.25,.25,.5,.5])
+    p.add_argument('--language',choices=['auto','en','ar'],default='auto');p.add_argument('--translate',action='store_true');p.add_argument('--quality',choices=['tiny','small'],default='tiny');p.add_argument('--image',action='store_true');p.add_argument('--roi',nargs=4,type=float,default=[.25,.25,.5,.5])
     a=p.parse_args()
     if a.task=='capabilities': print(json.dumps(capabilities()));return
     if not a.input or not a.output or not a.input.is_file():raise ValueError('Missing input or output.')
